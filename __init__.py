@@ -1390,14 +1390,14 @@ class ChineseInfoDialog(QDialog):
 		
 		self.graph.set_data(data_list, unrev_list if show_unreviewed else None, sim_list, stats_list)
 		
-		labels = ("Frequency coverage", "Recall-weighted", "Words studied", "Today's interval gain", "Introduced today", "Introduced per day (7d)")
-		values = (f"{basic_perc:.3g}%", f"{retrieval_perc:.3g}%", f"{len(known):,}", f"{today_val:+,.0f} days", f"{introduced_today:,}", f"{introduced_per_day:,.1f}")
+		labels = ("Frequency coverage", "Recall-weighted", "Words studied", "Today's interval gain")
+		values = (f"{basic_perc:.3g}%", f"{retrieval_perc:.3g}%", f"{len(known):,}", f"{today_val:+,.0f} days")
 		rows = [labels, tuple(f"<span style='font-size:large'>{value}</span>" for value in values)]
 		if sim_new_count > 0:
 			rows.append((
 				f"+{basic_perc_w_sim - basic_perc:.3g}% → {basic_perc_w_sim:.3g}%",
 				f"+{retrieval_perc_sim - retrieval_perc:.3g}% → {retrieval_perc_sim:.3g}%",
-				f"+{len(simulated_words):,} simulated", "", "", "",
+				f"+{len(simulated_words):,} simulated", "",
 			))
 		info_text = "<table width='100%' cellspacing='0' cellpadding='0'>"
 		for row in rows:
@@ -1405,6 +1405,30 @@ class ChineseInfoDialog(QDialog):
 		info_text += "</table>"
 		if not show_levels:
 			info_text += f"<p style='margin-top:6px; margin-bottom:0'>Highest rank: {max_rank_found:,} · Graph limit: {max_rank_cutoff:,}</p>"
+		ranked_ages = []
+		for word, age in introduction_ages.items():
+			if age >= 7:
+				continue
+			rank = get_frequency_rank(word)
+			if rank is not None and rank <= max_rank_cutoff:
+				ranked_ages.append(age)
+		ranked_today = ranked_ages.count(0)
+		ranked_per_day = len(ranked_ages) / 7
+
+		info_text += f"""
+		<p style='margin-top:14px; margin-bottom:4px'><b>Introductions</b></p>
+		<table width='472' cellspacing='0' cellpadding='3' style='border-collapse:collapse'>
+			<tr><td width='38%'></td><th width='39%' align='left'>Within Max rank ({max_rank_cutoff:,})</th>
+				<th width='23%' align='left'>All ranks</th></tr>
+		"""
+		intro_rows = (
+			("Introduced today", f"{ranked_today:,}", f"{introduced_today:,}"),
+			("Introduced per day (7d)", f"{ranked_per_day:,.1f}", f"{introduced_per_day:,.1f}"),
+		)
+		for label, ranked_value, all_value in intro_rows:
+			cells = (label, *(f"<span style='font-size:large'>{value}</span>" for value in (ranked_value, all_value)))
+			info_text += "<tr>" + "".join(f"<td style='border-top:1px solid #777'>{cell}</td>" for cell in cells) + "</tr>"
+		info_text += "</table>"
 		self.stats_label.setText(info_text)
 		if not reuse_data:
 			self.schedule_auto_bucket()
