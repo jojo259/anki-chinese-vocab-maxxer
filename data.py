@@ -63,6 +63,25 @@ def cedict_to_diacritic(pinyin: str) -> str:
 			result.append(base.replace(target, acc, 1))
 	return ''.join(result)
 
+_NUMBERED_PINYIN_SYLLABLE = r'(?:[uU]:|[A-Za-züÜ])(?:u:|[a-zü])*[1-5]'
+_NUMBERED_PINYIN_REFERENCE = re.compile(
+	rf"\[({_NUMBERED_PINYIN_SYLLABLE}(?:[ \t,·'’-]*{_NUMBERED_PINYIN_SYLLABLE})*)\]"
+)
+_REFERENCE_SYLLABLE = re.compile(rf'({_NUMBERED_PINYIN_SYLLABLE})(?:[ \t]+(?=[a-zü]))?')
+
+
+def _format_pinyin_reference(reference: re.Match[str]) -> str:
+	def format_syllable(match: re.Match[str]) -> str:
+		numbered = match[1]
+		marked = cedict_to_diacritic(numbered)
+		return marked.capitalize() if numbered[0].isupper() else marked
+
+	reading = reference[1]
+	if 'xx5' in reading.lower():  # CC-CEDICT placeholder for an unspecified reading.
+		return reference[0]
+	return f'[{_REFERENCE_SYLLABLE.sub(format_syllable, reading)}]'
+
+
 _LOANWORD_NOTE = re.compile(
 	r'loanword\b'
 	r'|(?:Manchu|Mongolian|Japanese|Ming era) loanword$'
@@ -116,6 +135,7 @@ def _build_cedict_groups():
 			defs = '; '.join(
 				_move_loanword_notes(sense) for sense in senses if not sense.lstrip().startswith('CL:')
 			)
+			defs = _NUMBERED_PINYIN_REFERENCE.sub(_format_pinyin_reference, defs)
 			groups[simp].setdefault(pin, []).append(defs)
 	return groups
 
