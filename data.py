@@ -3,6 +3,7 @@ from functools import lru_cache
 import csv
 from collections import defaultdict
 import math
+import re
 
 BASE_PATH = Path(__file__).resolve().parent
 ASSETS_PATH = BASE_PATH / 'assets'
@@ -62,6 +63,40 @@ def cedict_to_diacritic(pinyin: str) -> str:
 			result.append(base.replace(target, acc, 1))
 	return ''.join(result)
 
+_LOANWORD_NOTE = re.compile(
+	r'loanword\b'
+	r'|(?:Manchu|Mongolian|Japanese|Ming era) loanword$'
+	r'|(?:borrowed )?from (?:Cantonese|English|Hebrew|Japanese|Sanskrit|Taiwanese)\b',
+	re.IGNORECASE,
+)
+
+
+def _move_loanword_notes(sense: str) -> str:
+	context = sense.lower()
+	if 'loanword' not in context and 'from ' not in context:
+		return sense
+	parts, notes = [], []
+	start = end = depth = 0
+	for paren in re.finditer(r'[()]', sense):
+		if paren[0] == '(':
+			if depth == 0:
+				start = paren.start()
+			depth += 1
+		elif depth:
+			depth -= 1
+			if depth == 0 and _LOANWORD_NOTE.match(sense[start + 1:paren.start()]):
+				parts.append(sense[end:start].rstrip())
+				end = paren.end()
+				notes.append(sense[start:end])
+	if not notes:
+		return sense
+	parts.append(sense[end:])
+	meaning = ''.join(parts).strip()
+	if not meaning:
+		return sense
+	return f"{meaning} {' '.join(notes)}"
+
+
 @lru_cache(maxsize=None)
 def _build_cedict_groups():
 	groups = defaultdict(dict)
@@ -78,7 +113,9 @@ def _build_cedict_groups():
 			trad, simp, rest = parts
 			pin = cedict_to_diacritic(rest.split(']')[0][1:])
 			senses = rest.split(']', 1)[1][2:-1].split('/')
-			defs = '; '.join(sense for sense in senses if not sense.lstrip().startswith('CL:'))
+			defs = '; '.join(
+				_move_loanword_notes(sense) for sense in senses if not sense.lstrip().startswith('CL:')
+			)
 			groups[simp].setdefault(pin, []).append(defs)
 	return groups
 
