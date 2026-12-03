@@ -77,7 +77,8 @@ def _build_cedict_groups():
 				continue
 			trad, simp, rest = parts
 			pin = cedict_to_diacritic(rest.split(']')[0][1:])
-			defs = rest.split(']', 1)[1][2:-1].replace('/', '; ')
+			senses = rest.split(']', 1)[1][2:-1].split('/')
+			defs = '; '.join(sense for sense in senses if not sense.lstrip().startswith('CL:'))
 			groups[simp].setdefault(pin, []).append(defs)
 	return groups
 
