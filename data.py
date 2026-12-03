@@ -118,6 +118,41 @@ def _move_loanword_notes(sense: str) -> str:
 
 _DEFINITION_SHORTHAND = re.compile(r'\b(?:sb|sth)\b')
 _SHORTHAND_EXPANSIONS = {'sb': 'someone', 'sth': 'something'}
+_VARIANT_PREFIX = r'(?:[a-z-]+ )*variant of '
+_VARIANT_REFERENCE = re.compile(
+	rf'{_VARIANT_PREFIX}([^\s|\[\]]+(?:\|[^\s|\[\]]+)?)(\[[^\[\]]+\])', re.IGNORECASE
+)
+_REFERENCE_OR_NOTE = re.compile(
+	rf'{_VARIANT_PREFIX}|(?:see(?: also)?|used in|same as|cf\.|also written|'
+	r'(?:also |Taiwan )?pr\.|pronounced|abbr\. (?:for|to)) |(?:\([^()]*\)\s*)+$',
+	re.IGNORECASE,
+)
+
+
+def _remove_redundant_variants(word, pinyin, entries):
+	if not any('variant of ' in sense.lower() for entry in entries for sense in entry):
+		return entries
+	senses = [sense.strip() for entry in entries for sense in entry]
+	if not any(sense and not _REFERENCE_OR_NOTE.match(sense) for sense in senses):
+		return entries
+
+	def redundant(sense):
+		variant = _VARIANT_REFERENCE.fullmatch(sense.strip())
+		if not variant or variant[1].split('|')[-1] != word:
+			return False
+		reference = _NUMBERED_PINYIN_REFERENCE.fullmatch(variant[2])
+		if not reference:
+			return False
+		reading = _format_pinyin_reference(reference)[1:-1]
+		return ''.join(reading.lower().split()) == pinyin
+
+	return [[sense for sense in entry if not redundant(sense)] for entry in entries]
+
+
+def _format_definition(senses):
+	defs = '; '.join(map(_move_loanword_notes, senses))
+	defs = _NUMBERED_PINYIN_REFERENCE.sub(_format_pinyin_reference, defs)
+	return _DEFINITION_SHORTHAND.sub(lambda match: _SHORTHAND_EXPANSIONS[match[0]], defs)
 
 
 @lru_cache(maxsize=None)
@@ -136,12 +171,12 @@ def _build_cedict_groups():
 			trad, simp, rest = parts
 			pin = cedict_to_diacritic(rest.split(']')[0][1:])
 			senses = rest.split(']', 1)[1][2:-1].split('/')
-			defs = '; '.join(
-				_move_loanword_notes(sense) for sense in senses if not sense.lstrip().startswith('CL:')
-			)
-			defs = _NUMBERED_PINYIN_REFERENCE.sub(_format_pinyin_reference, defs)
-			defs = _DEFINITION_SHORTHAND.sub(lambda match: _SHORTHAND_EXPANSIONS[match[0]], defs)
-			groups[simp].setdefault(pin, []).append(defs)
+			senses = [sense for sense in senses if not sense.lstrip().startswith('CL:')]
+			groups[simp].setdefault(pin, []).append(senses)
+	for word, readings in groups.items():
+		for pin, entries in readings.items():
+			kept = _remove_redundant_variants(word, pin, entries)
+			readings[pin] = [_format_definition(senses) for senses in kept if senses]
 	return groups
 
 _CEDICT_GROUPS = _build_cedict_groups()
