@@ -116,6 +116,10 @@ def _move_loanword_notes(sense: str) -> str:
 	return f"{meaning} {' '.join(notes)}"
 
 
+_DEFINITION_SHORTHAND = re.compile(r'\b(?:sb|sth)\b')
+_SHORTHAND_EXPANSIONS = {'sb': 'someone', 'sth': 'something'}
+
+
 @lru_cache(maxsize=None)
 def _build_cedict_groups():
 	groups = defaultdict(dict)
@@ -136,6 +140,7 @@ def _build_cedict_groups():
 				_move_loanword_notes(sense) for sense in senses if not sense.lstrip().startswith('CL:')
 			)
 			defs = _NUMBERED_PINYIN_REFERENCE.sub(_format_pinyin_reference, defs)
+			defs = _DEFINITION_SHORTHAND.sub(lambda match: _SHORTHAND_EXPANSIONS[match[0]], defs)
 			groups[simp].setdefault(pin, []).append(defs)
 	return groups
 
